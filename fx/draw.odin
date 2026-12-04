@@ -4,7 +4,6 @@ package fx
 
 import "core:c"
 import "core:fmt"
-import "core:path/filepath"
 import "core:strings"
 import "core:sync"
 import sk "../sk"
@@ -466,16 +465,4 @@ shader :: proc(sksl: cstring, r: Rect, uniforms: ..f32) {
 	if !sk.canvas_draw_sksl(S.cv, sksl, raw_data(uniforms), c.size_t(len(uniforms)), r.x, r.y, r.w, r.h, &err[0], len(err)) {
 		fmt.eprintln("fx: shader:", cstring(&err[0]))
 	}
-}
-
-// Path relative to the project directory, unless absolute.
-resolve :: proc(path: string) -> string {
-	if filepath.is_abs(path) || PROJECT_DIR == "" do return path
-	return join({PROJECT_DIR, path})
-}
-
-// Joins path elements (temp allocator unless given one).
-join :: proc(parts: []string, allocator := context.temp_allocator) -> string {
-	s, _ := filepath.join(parts, allocator)
-	return s
 }

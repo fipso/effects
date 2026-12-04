@@ -2,9 +2,7 @@
 // with every line's words and where each scene starts.
 package fx
 
-import "core:encoding/json"
 import "core:fmt"
-import "core:os"
 
 Vo_Word :: struct {
 	w:    string,
@@ -30,19 +28,6 @@ Vo :: struct {
 
 // The voice-over of the loaded video, if it has one.
 vo: Vo
-
-load_vo :: proc(path: string, allocator := context.allocator) -> (v: Vo, ok: bool) {
-	data, err := os.read_entire_file(path, allocator)
-	if err != nil {
-		fmt.eprintln("fx: cannot read", path, err)
-		return
-	}
-	if e := json.unmarshal(data, &v, allocator = allocator); e != nil {
-		fmt.eprintln("fx: bad timeline", path, e)
-		return
-	}
-	return v, true
-}
 
 vo_line :: proc(id: string) -> ^Vo_Line {
 	for &l in vo.lines do if l.id == id do return &l

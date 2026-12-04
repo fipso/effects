@@ -8,7 +8,6 @@
 package fx
 
 import "core:fmt"
-import "core:mem/virtual"
 import "core:slice"
 import "core:strings"
 import sk "../sk"
@@ -133,13 +132,10 @@ fade :: proc(s: Shot, fi: f32 = 0.4, fo: f32 = 0.4) -> f32 {
 	return win(s.t, s.start, s.start + s.dur, fi, fo)
 }
 
-// Per-frame scratch memory, so drawing never frees the caller's temp allocator.
-@(private = "file", thread_local)
-frame_arena: virtual.Arena
-
 render_frame :: proc(f: ^Frame) {
-	context.temp_allocator = virtual.arena_allocator(&frame_arena)
-	defer virtual.arena_free_all(&frame_arena)
+	// per-frame scratch memory, so drawing never frees the caller's temp allocator
+	context.temp_allocator = scratch_begin()
+	defer scratch_end()
 	v := &loaded
 	S.cv, S.t, S.preview, S.video = f.cv, f.t, f.preview, v
 	S.scale = f.scale > 0 ? f.scale : 1

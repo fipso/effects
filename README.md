@@ -105,6 +105,13 @@ to a preview of itself. `build/effects render projects/fable` takes about
 - `host/` — shared by CLI and editor: compiles a project into a shared
   library, loads it, applies `timing.json`.
 - `cli/`, `editor/` — the two programs.
+- The website and documentation are in their own repository,
+  [effects-website](https://github.com/fipso/effects-website). Its demos
+  are scenes compiled with `fx` to WebAssembly (`-target:js_wasm32`) and
+  drawn in the browser through CanvasKit. For that build `fx/web.odin`
+  stands in for what needs files or ffmpeg (footage, decoding and analysing
+  audio, voice-over files) and `fx/native.odin` holds what only the native
+  build has.
 - `assets/` — the fonts every theme uses (Space Grotesk, JetBrains Mono) and
   the README's pictures. The header is drawn by effects too:
   `build/effects still assets/readme/header 1.3 --scale 2`.

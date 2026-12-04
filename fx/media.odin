@@ -1,3 +1,4 @@
+#+build !js
 // Footage: frames of video files, drawn like images.
 //
 //   fx.footage("assets/karp.mp4", 12.5 + s.lt, fx.stage())
