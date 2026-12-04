@@ -25,7 +25,6 @@ build/effects still projects/demo 2.5 7.6   # PNGs → .effects/stills/ (--relea
 build/effects mix projects/demo             # the sounds alone → .effects/demo.wav
 build/effects bench projects/demo           # ms per frame, one thread
 build/effects beats song.wav                # hits, tempo and drops, to cut to
-./remote.sh root@192.168.67.107 projects/demo  # render on the render box, fetch the MP4
 ```
 
 Projects here: `demo` (a product spot), `showreel` (a tour of the features,
@@ -250,31 +249,15 @@ are shown over the preview.
   edit (48.6 s, 30 fps, footage on every frame): 62 s, peaking at ~15 GB:
   each worker has an encoder and up to two footage decoders (~1 GB in all),
   so the default worker count is capped by available memory.
-- On the render box: showreel 22 s, Palantir 22–25 s with NVENC (35 s with
-  x264 there). x264 costs ~50 ms of CPU per frame, NVENC ~15 ms (most of it
-  the BGRA→BT.709 YUV conversion, kept on the CPU so both encoders tag and
-  convert the same way).
 
-## Render box
+## Encoding
 
-`remote.sh <host> <project> [render options]` renders on another Linux
-machine: it copies the nix store paths `build/` links against plus the odin
-toolchain into the machine's `/nix/store` (no nix needed there), syncs the
-repo to the same path as here, renders and fetches the MP4. Later runs only
-send what changed. The machine's own ffmpeg encodes; `render --encoder auto`
-(the default) uses NVENC when a test encode works, else x264. Both use
-quality 18 (x264 CRF, NVENC constant QP: the same quality within ~1 dB, the
-NVENC files ~15% bigger); NVENC's VBR mode is not used because it caps the
-bitrate and smears grain. On the box, Debian's ffmpeg 7.1 NVENC encoder now
-and then dies mid-stream on long, grainy renders (a segfault copying a frame,
-or a rejected frame); a chunk whose encoder fails is drawn again and encoded
-with x264, so the render finishes. More sessions fail more often, so NVENC
-renders use at most 12 workers (as fast as 22).
-
-The box is CT 105 on the Proxmox host `bigone` (24 threads, 32 GB, Quadro
-RTX 4000 on the host's NVIDIA 595.112.07 driver; the container has the same
-version's libraries without the kernel module, so the two must be upgraded
-together). It draws pixel-identical frames to this laptop.
+`render --encoder auto` (the default) uses NVENC when a test encode works,
+else x264. Both use quality 18 (x264 CRF, NVENC constant QP: the same
+quality within ~1 dB, the NVENC files ~15% bigger); NVENC's VBR mode is not
+used because it caps the bitrate and smears grain. A chunk whose NVENC
+encoder fails mid-stream is drawn again and encoded with x264, so the render
+finishes. NVENC renders use at most 12 workers.
 
 ## Not yet
 
