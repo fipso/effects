@@ -1,9 +1,20 @@
-# effects
+<p align="center"><img src="assets/readme/header.png" alt="[effects]: video as code. A timeline on which one shape is drawn at every fifth frame of its motion."></p>
 
 Videos as code: every frame is a pure function of time, drawn with Skia from
 Odin. A CLI renders projects to MP4; a desktop editor previews them on the
 GPU, hot-reloads the code on save and lets you move scenes and cues on a
 timeline.
+
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/editor.jpg" alt="The editor with projects/fable open: the preview, the scenes on a timeline and the score's waveform"></td>
+<td width="50%"><img src="assets/readme/fable.jpg" alt="From fable: its title over a raymarched iridescent orb and a kaleidoscoped nebula, with bloom and grain"></td>
+</tr>
+<tr>
+<td>The editor on <code>projects/fable</code></td>
+<td>From <code>fable</code>: a raymarched orb, bloom, grain</td>
+</tr>
+</table>
 
 ```bash
 ./build.sh                                  # shim + CLI + editor → build/
@@ -95,6 +106,9 @@ to a preview of itself. `build/effects render projects/fable` takes about
 - `host/` — shared by CLI and editor: compiles a project into a shared
   library, loads it, applies `timing.json`.
 - `cli/`, `editor/` — the two programs.
+- `assets/` — the fonts every theme uses (Space Grotesk, JetBrains Mono) and
+  the README's pictures. The header is drawn by effects too:
+  `build/effects still assets/readme/header 1.3 --scale 2`.
 - `nix/skia.nix` — Skia from nixpkgs, rebuilt with clang (its raster
   pipeline only fully vectorizes under clang: a full-screen gradient took
   ~20 ms with the gcc build, ~5 ms with clang) and as static libraries
