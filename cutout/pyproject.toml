@@ -1,0 +1,59 @@
+# The cut-out tools' Python packages, locked in uv.lock. Don't install by
+# hand: ./run syncs .venv from the lock before every run (nix/cutout.nix
+# provides Python, uv and the system libraries).
+[project]
+name = "effects-cutout"
+version = "0"
+requires-python = "==3.13.*"
+dependencies = [
+	"torch==2.13.0",
+	"torchvision==0.28.0",
+	"triton-rocm==3.7.1", # torch's, from the same index
+	"transformers==5.26.0", # SAM 2.1
+	"matanyone2", # the matte
+	"pymatting==1.1.16", # edge colors
+	"opencv-python-headless==5.1.0.95",
+	"numpy==2.5.4",
+	"pillow==13.0.0",
+]
+
+[tool.uv]
+package = false
+# MatAnyone2's own build fails with current hatchling ("A second file is
+# being added to the wheel archive")
+build-constraint-dependencies = ["hatchling<1.26"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-rocm" }
+torchvision = { index = "pytorch-rocm" }
+triton-rocm = { index = "pytorch-rocm" }
+matanyone2 = { git = "https://github.com/pq-yang/MatAnyone2", rev = "0079197acd6d16a741f71558809c06c586c579e0" }
+
+[[tool.uv.index]]
+name = "pytorch-rocm"
+url = "https://download.pytorch.org/whl/rocm7.1"
+explicit = true
+
+# What MatAnyone2 needs to run inference. Its package also asks for its demo
+# and training tools (gradio, PySide6, tensorboard, pycocotools, …), pins
+# huggingface_hub below what transformers needs, and some of it doesn't
+# build on Python 3.13; this replaces that list.
+[[tool.uv.dependency-metadata]]
+name = "matanyone2"
+version = "1.0.0"
+requires-dist = [
+	"torch",
+	"torchvision",
+	"numpy",
+	"pillow",
+	"opencv-python-headless",
+	"hydra-core==1.3.8",
+	"omegaconf==2.3.1",
+	"einops==0.8.2",
+	"kornia==0.9.2",
+	"huggingface-hub",
+	"safetensors",
+	"imageio==2.38.2",
+	"tqdm",
+	"requests",
+]

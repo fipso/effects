@@ -119,6 +119,15 @@ to a preview of itself. `build/effects render projects/fable` takes about
   pipeline only fully vectorizes under clang: a full-screen gradient took
   ~20 ms with the gcc build, ~5 ms with clang) and as static libraries
   (the shared `libskparagraph.so` exports none of its classes).
+- `cutout/` — cuts a person out of footage, for compositing: SAM 2.1 picks
+  them on the first frame (from a box or points), MatAnyone 2 carries the
+  matte through the clip, pymatting cleans the old background out of the
+  edges. Writes ProRes 4444 with premultiplied alpha, which `fx.footage`
+  draws as is. `cutout/run cut.py clip.mp4 --box 0.3,0.1,0.6,1` (on the
+  GPU through ROCm; ~0.4 s a 1080p frame on an RX 7900 XTX). Python,
+  ffmpeg and the libraries PyTorch's ROCm wheel needs come from
+  `nix/cutout.nix`, the packages from `cutout/uv.lock`: the first run
+  downloads ~14 GB.
 
 ## A project
 

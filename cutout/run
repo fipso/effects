@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs a cut-out tool: Python, uv, ffmpeg and the system libraries from
+# nix/cutout.nix, the packages synced into .venv from uv.lock (the first run
+# downloads them, ~14 GB with PyTorch for ROCm; after that it's a check).
+#
+#   ./run cut.py clip.mp4 --box 0.3,0.1,0.6,1 -o clip.mov
+#   ./run --lock      # after changing pyproject.toml: update uv.lock
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+env=$(nix build --no-link --print-out-paths --impure --expr "import $here/../nix/cutout.nix {}")
+export PATH=$env/bin:$PATH
+export LD_LIBRARY_PATH=$env/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export UV_PYTHON=$env/bin/python3.13 UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=$here/.venv
+cd "$here"
+if [ "${1:-}" = --lock ]; then exec uv lock; fi
+uv sync --frozen --quiet
+exec .venv/bin/python "$@"
