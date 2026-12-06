@@ -8,14 +8,25 @@ clip) of them, with the original's performance, camera and background.
               out, the mask; and the new person's picture (from --ref, or the
               best frame of a --ref clip)
   3. gen      Wan 2.2 Animate 14B, replace mode (diffusers, the transformer
-              from a GGUF, the relighting LoRA), in 77-frame segments
+              from a GGUF, the relighting LoRA), in 77-frame segments; or
+              with --backend, a model on fal.ai (cloud.py: Kling O1 video
+              edit, MiniMax H3 Max Recast, Wan Animate), which gets the shot
+              and the pictures and gives the whole frame back
   4. comp     only the person is kept from Wan's frames: the new person is
               matted, and they (and where the old one was) go over the
               original footage, color-matched to it; everything else stays
               the source pixels
 
   ./run recast.py SHOT.mp4 --ref NEW.jpg --box 0.3,0.1,0.6,1 [-o out.mp4]
-      --ref PATH            the new person: an image, or a clip (its best frame)
+      --ref PATH            the new person: an image (repeatable: Kling takes up
+                            to 4 views), or a clip (its best frames)
+      --backend B           local (default) | kling | kling-std | h3 | wan: the
+                            last four on fal.ai (FAL_KEY), priced in cloud.py;
+                            the cost is shown and asked for before anything is
+                            sent (--yes: without asking)
+      --res R               for h3: 768P | 1080P; for wan: 480p | 580p | 720p
+      --margin F            cloud: how far around the person (0..1 of the
+                            height) its frames may be used (default 0.08)
       --from S --len S      the part of SHOT to use (seconds)
       --point X,Y / --neg X,Y / --box X0,Y0,X1,Y1 / --mask PNG
                             who to replace, on the first frame (as in cut.py)
@@ -30,7 +41,9 @@ clip) of them, with the original's performance, camera and background.
       --no-relight          without the relighting LoRA
       --prompt TEXT --seed N --overlap N (frames carried between segments, 1 or 5)
       --redo STAGE          run again from matte|prep|gen|comp (else stages
-                            whose results are in OUT.work/ are skipped)
+                            whose results are in OUT.work/ are skipped; a new
+                            --ref needs --redo prep; a cloud result is kept
+                            and only paid for again with --redo gen)
       --mov                 also the new person alone, ProRes 4444 with alpha
       --vram GB             the most PyTorch may take on the GPU (default 20 of
                             24: the desktop runs on it too)
@@ -47,10 +60,8 @@ frames as they came), OUT.compare.mp4 (source | result) and OUT.work/ (every
 stage's results; prep.mp4 shows what Wan was given).
 """
 import argparse, json, os, shutil, subprocess, sys, time
-# the GPU memory is tight (a 15 GB model in 20): without this, ~1.5 GB of it is
-# lost between blocks of the allocator's cache
-os.environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "expandable_segments:True")
-os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+# (not expandable_segments, which would save ~1.5 GB of the allocator's
+# cache: with it, on ROCm, MatAnyone's mattes come out NaN)
 from pathlib import Path
 import numpy as np
 import cv2
@@ -58,6 +69,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).parent / "wan_pose"))
 from cut import DEV, probe, read_frames, pair, pick, matte
+import cloud
 
 WAN = "Wan-AI/Wan2.2-Animate-14B"
 WAN_DIFFUSERS = "Wan-AI/Wan2.2-Animate-14B-Diffusers"
@@ -186,16 +198,20 @@ def prep(frames, alphas, mask_shape, full):
     return np.stack(poses), np.stack(faces), np.stack(bgs), np.stack(masks)
 
 
-def best_ref(path, pose):
-    """The frame of a clip of the new person that shows them best: a sharp,
-    big, confidently found face, and as much of their body as possible."""
+def best_refs(path, pose, k=1):
+    """The k frames of a clip of the new person that show them best (a
+    sharp, big, confidently found face, and as much of their body as
+    possible), at least a second apart."""
     from pose2d_utils import load_pose_metas_from_kp2ds_seq
     w, h, _ = probe(path)
     k = min(1, 1280 / max(w, h))
     w, h = int(w * k) // 2 * 2, int(h * k) // 2 * 2
     frames = list(read_frames(path, 0, 0, w, h))
     picks = np.linspace(0, len(frames) - 1, min(48, len(frames))).astype(int)
-    best, score = None, -1
+    _, _, rate = probe(path)
+    num, _, den = rate.partition("/")
+    gap = float(num) / float(den or 1)
+    scored = []
     for i in picks:
         f = frames[i]
         meta = pose([f])[0]
@@ -208,10 +224,14 @@ def best_ref(path, pose):
         if crop.size < 400: continue
         sharp = cv2.Laplacian(crop, cv2.CV_64F).var() ** 0.5
         s = conf * np.sqrt((x1 - x0) * (y1 - y0)) * sharp * (0.5 + body[:, 2].mean())
-        if s > score: best, score = (i, f), s
-    if best is None: sys.exit(f"recast.py: no clear face in {path}")
-    log(f"  ref: frame {best[0]} of {len(frames)}")
-    return best[1]
+        scored.append((s, i))
+    if not scored: sys.exit(f"recast.py: no clear face in {path}")
+    chosen = []
+    for s, i in sorted(scored, reverse=True):
+        if all(abs(i - j) >= gap for j in chosen): chosen.append(i)
+        if len(chosen) == k: break
+    log(f"  refs: frames {chosen} of {len(frames)}")
+    return [frames[i] for i in chosen]
 
 
 def grid(pose, face, bg, mask):
@@ -301,6 +321,32 @@ def generate(ref, poses, faces, bgs, masks, a):
     return (np.clip(out[:len(poses)], 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+def read_as(path, n, w, h, rate):
+    """A video as n frames at w x h and the given rate (padded with its last)."""
+    p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-an", "-vf",
+                        f"fps={rate},scale={w}:{h}:flags=lanczos", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+                       capture_output=True, check=True)
+    v = np.frombuffer(p.stdout, np.uint8).reshape(-1, h, w, 3)[:n]
+    if len(v) < n:
+        log(f"  {path.name}: {len(v)} frames for {n}; the last one held")
+        v = np.concatenate([v, np.repeat(v[-1:], n - len(v), 0)])
+    return v
+
+
+def box_masks(alphas, margin):
+    """Where a cloud model's frames may be used: each frame's box around the
+    person, `margin` (0..1 of the height) wider all round."""
+    n, H, W = alphas.shape
+    m = int(margin * H)
+    out = np.zeros((n, H, W), np.uint8)
+    for i, al in enumerate(alphas):
+        b = bbox(al)
+        if b is None: continue
+        x0, y0, x1, y1 = b
+        out[i, max(y0 - m, 0):y1 + m, max(x0 - m, 0):x1 + m] = 255
+    return out
+
+
 # ---- 4. comp: the new person over the source
 
 def color_match(gen, src, keep):
@@ -322,10 +368,14 @@ def composite(src, gen, old_alphas, wan_masks, a):
     the replaced person's matte; wan_masks: where Wan was allowed to paint."""
     n, H, W = src.shape[:3]
     gen = color_match(gen, src, wan_masks == 0)
-    # the new person's matte: SAM on Wan's first frame, in the box Wan painted
-    first = next((i for i in range(n) if wan_masks[i].any()), None)
+    # the new person's matte: SAM on the generated first frame, in the old
+    # person's box (a little wider): they stand where the old one stood, and
+    # the wider box Wan (or the cloud) painted in takes in their neighbors
+    first = next((i for i in range(n) if wan_masks[i].any() and bbox(old_alphas[i])), None)
     if first is None: sys.exit("recast.py: the person is in no frame")
-    x0, y0, x1, y1 = bbox(wan_masks[first])
+    x0, y0, x1, y1 = bbox(old_alphas[first])
+    m = int(0.03 * H)
+    x0, y0, x1, y1 = max(x0 - m, 0), max(y0 - m, 0), min(x1 + m, W), min(y1 + m, H)
     m0 = pick(gen[first], [], [], [x0 / W, y0 / H, x1 / W, y1 / H])
     cv2.imwrite(str(a.work / "new_pick.jpg"), cv2.cvtColor(
         np.where(m0[..., None] > 0, (gen[first] * 0.4 + np.array([255, 0, 255]) * 0.6).astype(np.uint8), gen[first]),
@@ -352,7 +402,11 @@ def composite(src, gen, old_alphas, wan_masks, a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
-    ap.add_argument("--ref", required=True)
+    ap.add_argument("--ref", required=True, action="append")
+    ap.add_argument("--backend", choices=["local", *cloud.BACKENDS], default="local")
+    ap.add_argument("--res")
+    ap.add_argument("--yes", action="store_true")
+    ap.add_argument("--margin", type=float, default=0.08)
     ap.add_argument("-o", "--out")
     ap.add_argument("--from", dest="start", type=float, default=0)
     ap.add_argument("--len", dest="length", type=float, default=0)
@@ -366,7 +420,7 @@ def main():
     ap.add_argument("--mask-shape", choices=["box", "body"], default="box")
     ap.add_argument("--quant", default="Q6_K")
     ap.add_argument("--no-relight", action="store_true")
-    ap.add_argument("--prompt", default=PROMPT)
+    ap.add_argument("--prompt")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--overlap", type=int, default=1)
     ap.add_argument("--redo", choices=STAGES)
@@ -388,7 +442,8 @@ def main():
         torch.cuda.set_per_process_memory_fraction(min(1, a.vram / total))
 
     src = Path(a.video)
-    out = Path(a.out or src.with_suffix(".recast.mp4"))
+    local = a.backend == "local"
+    out = Path(a.out or src.with_suffix(".recast.mp4" if local else f".recast.{a.backend}.mp4"))
     a.work = out.with_suffix(".work")
     a.work.mkdir(parents=True, exist_ok=True)
     redo = STAGES.index(a.redo) if a.redo else len(STAGES)
@@ -399,14 +454,14 @@ def main():
     W, H = int(sw * k) // 2 * 2, int(sh * k) // 2 * 2
     aw, ah = (int(v) for v in a.area.split("x"))
     gw, gh = gen_size(W, H, aw * ah)
-    log(f"device {DEV} ({torch.cuda.get_device_name(0) if DEV.type == 'cuda' else 'cpu'}), "
-        f"{W}x{H} @ {rate}, generating at {gw}x{gh}")
+    log(f"device {DEV} ({torch.cuda.get_device_name(0) if DEV.type == 'cuda' else 'cpu'}), {W}x{H} @ {rate}, "
+        + (f"generating at {gw}x{gh}" if local else f"generating on fal ({a.backend})"))
     frames = np.stack(list(read_frames(src, a.start, a.length, W, H)))
     n = len(frames)
     if n == 0: sys.exit("recast.py: no frames")
     num, _, den = rate.partition("/")
     fps = float(num) / float(den or 1)
-    log(f"{n} frames ({n / fps:.1f}s, {-(-max(n - 1, 1) // 76)} segments of 77)")
+    log(f"{n} frames ({n / fps:.1f}s" + (f", {-(-max(n - 1, 1) // 76)} segments of 77)" if local else ")"))
     (a.work / "args.json").write_text(json.dumps({k: str(v) for k, v in vars(a).items()}, indent=1))
 
     # 1. matte
@@ -424,29 +479,48 @@ def main():
         log(f"matte ({time.time() - t0:.0f}s) → {a.work / 'pick.jpg'}")
     alphas = np.load(a.work / "alpha.npy").astype(np.float32) / 255
 
-    # 2. prep, at the generation size
+    # 2. prep: the new person's pictures (ref0.png …: the --ref images, or the
+    # best frames of a --ref clip: Kling takes 4, the others 1); for local Wan,
+    # its inputs at the generation size; for the cloud, only where its frames
+    # may be used
     t0 = time.time()
-    if fresh("prep", "pose.npy", "face.npy", "bg.npy", "mask.npy", "ref.png"):
-        small = np.stack([cv2.resize(f, (gw, gh), interpolation=cv2.INTER_AREA) for f in frames])
-        small_al = np.stack([cv2.resize(al, (gw, gh), interpolation=cv2.INTER_AREA) for al in alphas])
-        p, f, b, m = prep(small, small_al, a.mask_shape, frames)
-        for name, arr in [("pose", p), ("face", f), ("bg", b), ("mask", m)]:
-            np.save(a.work / f"{name}.npy", arr)
-        write_mp4(a.work / "prep.mp4", [grid(*x) for x in zip(p, f, b, m)], rate, crf=20)
-        refp = Path(a.ref)
-        if refp.suffix.lower() in (".mp4", ".mov", ".mkv", ".webm", ".avi"):
-            ref = best_ref(refp, pose_models())
+    if fresh("prep", "mask.npy", "ref0.png"):
+        for old in a.work.glob("ref*.png"): old.unlink()
+        clips = [r for r in a.ref if Path(r).suffix.lower() in (".mp4", ".mov", ".mkv", ".webm", ".avi")]
+        if clips:
+            refs = best_refs(Path(clips[0]), pose_models(), 4 if a.backend.startswith("kling") else 1)
         else:
-            ref = cv2.cvtColor(cv2.imread(str(refp)), cv2.COLOR_BGR2RGB)
-        cv2.imwrite(str(a.work / "ref.png"), cv2.cvtColor(ref, cv2.COLOR_RGB2BGR))
-        log(f"prep ({time.time() - t0:.0f}s) → {a.work / 'prep.mp4'}, {a.work / 'ref.png'}")
-    poses, faces, bgs, masks = (np.load(a.work / f"{x}.npy") for x in ("pose", "face", "bg", "mask"))
+            refs = [cv2.cvtColor(cv2.imread(r), cv2.COLOR_BGR2RGB) for r in a.ref]
+        for i, r in enumerate(refs):
+            cv2.imwrite(str(a.work / f"ref{i}.png"), cv2.cvtColor(r, cv2.COLOR_RGB2BGR))
+        if local:
+            small = np.stack([cv2.resize(f, (gw, gh), interpolation=cv2.INTER_AREA) for f in frames])
+            small_al = np.stack([cv2.resize(al, (gw, gh), interpolation=cv2.INTER_AREA) for al in alphas])
+            p, f, b, m = prep(small, small_al, a.mask_shape, frames)
+            for name, arr in [("pose", p), ("face", f), ("bg", b), ("mask", m)]:
+                np.save(a.work / f"{name}.npy", arr)
+            write_mp4(a.work / "prep.mp4", [grid(*x) for x in zip(p, f, b, m)], rate, crf=20)
+        else:
+            np.save(a.work / "mask.npy", box_masks(alphas, a.margin))
+        log(f"prep ({time.time() - t0:.0f}s) → {a.work}/ref0.png" + (f", {a.work / 'prep.mp4'}" if local else ""))
+    masks = np.load(a.work / "mask.npy")
+    refs = sorted(a.work.glob("ref*.png"))
 
     # 3. gen
     t0 = time.time()
     if fresh("gen", "gen.npy"):
-        ref = cv2.cvtColor(cv2.imread(str(a.work / "ref.png")), cv2.COLOR_BGR2RGB)
-        np.save(a.work / "gen.npy", generate(ref, poses, faces, bgs, masks, a))
+        if local:
+            a.prompt = a.prompt or PROMPT
+            ref = cv2.cvtColor(cv2.imread(str(refs[0])), cv2.COLOR_BGR2RGB)
+            poses, faces, bgs = (np.load(a.work / f"{x}.npy") for x in ("pose", "face", "bg"))
+            gen = generate(ref, poses, faces, bgs, masks, a)
+        else:
+            got = a.work / f"gen.{a.backend}.mp4"
+            if not got.exists() or a.redo == "gen":
+                cx = np.mean([(b[0] + b[2]) / 2 for b in map(bbox, alphas[:: max(1, n // 10)]) if b]) / W
+                got = cloud.generate(a.backend, src, a.start, a.length, refs, n / fps, fps, cx, a)
+            gen = read_as(got, n, W, H, rate)
+        np.save(a.work / "gen.npy", gen)
         log(f"gen ({time.time() - t0:.0f}s)")
     gen = np.load(a.work / "gen.npy")
     write_mp4(out.with_suffix(".raw.mp4"), gen, rate)

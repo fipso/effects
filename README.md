@@ -134,7 +134,10 @@ to a preview of itself. `build/effects render projects/fable` takes about
   `cutout/wan_pose/`), and only they are put back over the original
   footage. Untested end to end: the model takes ~15 GB of the 24, and next
   to a desktop on the same GPU it runs out of memory or makes the desktop
-  glitch; run it without one (a TTY, `--vram 23`).
+  glitch; run it without one (a TTY, `--vram 23`). With `--backend kling`
+  (or `kling-std`, `h3`, `wan`) the generation runs on fal.ai instead
+  (`cutout/cloud.py`, `FAL_KEY`; it shows the cost and asks first), and
+  the rest stays local.
 
 ## A project
 
