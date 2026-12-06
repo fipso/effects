@@ -128,6 +128,13 @@ to a preview of itself. `build/effects render projects/fable` takes about
   ffmpeg and the libraries PyTorch's ROCm wheel needs come from
   `nix/cutout.nix`, the packages from `cutout/uv.lock`: the first run
   downloads ~14 GB.
+  `cutout/run recast.py shot.mp4 --ref someone.jpg --box …` recasts a
+  shot: the person in the box becomes someone else (Wan 2.2 Animate 14B,
+  replace mode, from a GGUF, with Wan's pose preprocessing in
+  `cutout/wan_pose/`), and only they are put back over the original
+  footage. Untested end to end: the model takes ~15 GB of the 24, and next
+  to a desktop on the same GPU it runs out of memory or makes the desktop
+  glitch; run it without one (a TTY, `--vram 23`).
 
 ## A project
 

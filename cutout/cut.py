@@ -109,6 +109,46 @@ def islands_out(al, keep=0.02):
     return al * m
 
 
+def matte(frames, m0, size=1080, warmup=10):
+    """MatAnyone 2's alpha (H, W floats in 0..1) for every frame, from a
+    first-frame mask; matted at `size` on the short side, returned at the
+    frames' own size."""
+    from matanyone2 import MatAnyone2, InferenceCore
+    H, W = frames[0].shape[:2]
+    model = MatAnyone2.from_pretrained("PeiqingYang/MatAnyone2").to(DEV).eval()
+    core = InferenceCore(model, cfg=model.cfg, device=DEV)
+    mh, mw = H, W
+    if min(H, W) > size:
+        s = size / min(H, W)
+        mh, mw = int(H * s), int(W * s)
+    mask = torch.from_numpy(closed(m0)).float().to(DEV)
+    if (mh, mw) != (H, W):
+        mask = F.interpolate(mask[None, None], size=(mh, mw), mode="nearest")[0, 0]
+
+    def img(f):
+        t = torch.from_numpy(f).to(DEV).permute(2, 0, 1).float() / 255
+        return F.interpolate(t[None], size=(mh, mw), mode="area")[0] if (mh, mw) != (H, W) else t
+
+    alphas = []
+    with torch.inference_mode(), torch.amp.autocast(device_type=DEV.type, enabled=DEV.type == "cuda"):
+        # warm up on the first frame, as MatAnyone does
+        first = img(frames[0])
+        core.step(first, mask, objects=[1])
+        core.step(first, first_frame_pred=True)
+        for _ in range(warmup - 1):
+            core.step(first, first_frame_pred=True)
+        for i, f in enumerate(frames):
+            p = core.step(img(f), first_frame_pred=(i == 0))
+            al = core.output_prob_to_mask(p).float().clamp(0, 1)
+            if (mh, mw) != (H, W):
+                al = F.interpolate(al[None, None], size=(H, W), mode="bilinear", align_corners=False)[0, 0]
+            alphas.append(islands_out(al.cpu().numpy()))
+            if i % 25 == 0: print(f"  matte {i}/{len(frames)}", flush=True)
+    del core, model
+    if DEV.type == "cuda": torch.cuda.empty_cache()
+    return alphas
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
@@ -154,43 +194,10 @@ def main():
     print(f"picked ({t_pick:.1f}s) → {out.with_suffix('.pick.jpg')}", flush=True)
 
     # 2. the matte, through the clip
-    from matanyone2 import MatAnyone2, InferenceCore
-    model = MatAnyone2.from_pretrained("PeiqingYang/MatAnyone2").to(DEV).eval()
-    core = InferenceCore(model, cfg=model.cfg, device=DEV)
-    mh, mw = H, W
-    if min(H, W) > a.size:
-        s = a.size / min(H, W)
-        mh, mw = int(H * s), int(W * s)
-    mask = torch.from_numpy(closed(m0)).float().to(DEV)
-    if (mh, mw) != (H, W):
-        mask = F.interpolate(mask[None, None], size=(mh, mw), mode="nearest")[0, 0]
-
-    def img(f):
-        t = torch.from_numpy(f).to(DEV).permute(2, 0, 1).float() / 255
-        return F.interpolate(t[None], size=(mh, mw), mode="area")[0] if (mh, mw) != (H, W) else t
-
-    alphas = []
-    if DEV.type == "cuda": torch.cuda.synchronize()
     t0 = time.time()
-    with torch.inference_mode(), torch.amp.autocast(device_type=DEV.type, enabled=DEV.type == "cuda"):
-        # warm up on the first frame, as MatAnyone does
-        first = img(frames[0])
-        core.step(first, mask, objects=[1])
-        core.step(first, first_frame_pred=True)
-        for _ in range(a.warmup - 1):
-            core.step(first, first_frame_pred=True)
-        for i, f in enumerate(frames):
-            p = core.step(img(f), first_frame_pred=(i == 0))
-            al = core.output_prob_to_mask(p).float().clamp(0, 1)
-            if (mh, mw) != (H, W):
-                al = F.interpolate(al[None, None], size=(H, W), mode="bilinear", align_corners=False)[0, 0]
-            alphas.append(islands_out(al.cpu().numpy()))
-            if i % 25 == 0: print(f"  matte {i}/{len(frames)}", flush=True)
-    if DEV.type == "cuda": torch.cuda.synchronize()
+    alphas = matte(frames, m0, a.size, a.warmup)
     t_matte = time.time() - t0
-    print(f"matted {len(frames)} frames at {mw}x{mh}: {t_matte:.1f}s ({len(frames) / t_matte:.1f} fps)", flush=True)
-    del core, model
-    if DEV.type == "cuda": torch.cuda.empty_cache()
+    print(f"matted {len(frames)} frames: {t_matte:.1f}s ({len(frames) / t_matte:.1f} fps)", flush=True)
 
     # 3. clean edges, write
     if not a.no_decontam:
@@ -239,4 +246,5 @@ def main():
           f"= {(t_pick + t_matte + t_write) / n:.2f}s/frame")
 
 
-main()
+if __name__ == "__main__":
+    main()
