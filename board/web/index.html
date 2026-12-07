@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>board</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111110'/%3E%3Cpath d='M12 8H8v16h4M20 8h4v16h-4' fill='none' stroke='%23dd5b3e' stroke-width='2.6'/%3E%3C/svg%3E">
+<link rel="preload" href="/fx/assets/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/web/app.css">
+</head>
+<body>
+<div id="stage">
+	<div id="grid"></div>
+	<div id="world">
+		<div id="frames"></div>
+		<svg id="links" aria-hidden="true">
+			<defs>
+				<marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+			</defs>
+		</svg>
+		<div id="cards"></div>
+	</div>
+	<div id="marquee" hidden></div>
+	<div id="empty" hidden>
+		<p class="empty-title">Nothing here yet.</p>
+		<p>Double-click to write a note, press <kbd>S</kbd> for a scene, drop pictures in,<br>or ask Claude to put its ideas on the board.</p>
+		<button id="lay-out" hidden>Lay out the film's scenes</button>
+	</div>
+</div>
+
+<header id="top">
+	<div class="chip" id="where">
+		<span class="mark"><i>[</i>effects<i>]</i></span>
+		<span class="slash">/</span>
+		<button id="project" title="Switch project"><span id="project-name">…</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+	</div>
+	<div class="chip" id="status">
+		<span id="claude" title="Claude changed the board just now" hidden><i></i>Claude</span>
+		<button id="sound" title="Sound (M)"></button>
+		<button id="zoom" title="Fit everything (1)">100%</button>
+		<button id="help" title="Shortcuts (?)">?</button>
+	</div>
+</header>
+<div id="menu" class="pop" hidden></div>
+<div id="keys" class="pop" hidden>
+	<h3>Board</h3>
+	<dl>
+		<dt>Scroll, or <kbd>Space</kbd> + drag</dt><dd>move</dd>
+		<dt>Wheel, or <kbd>Ctrl</kbd> + scroll</dt><dd>zoom</dd>
+		<dt><kbd>1</kbd> <kbd>2</kbd> <kbd>0</kbd></dt><dd>fit all · fit selection · 100%</dd>
+		<dt>Double-click</dt><dd>new note · edit a card</dd>
+		<dt><kbd>N</kbd> <kbd>S</kbd> <kbd>F</kbd> <kbd>L</kbd></dt><dd>note · scene · frame · arrow</dd>
+		<dt><kbd>A</kbd></dt><dd>assets and project scenes</dd>
+		<dt><kbd>E</kbd></dt><dd>a scene's code</dd>
+		<dt><kbd>Space</kbd></dt><dd>play the selected scenes, with sound</dd>
+		<dt><kbd>M</kbd></dt><dd>sound on · off</dd>
+		<dt><kbd>Ctrl</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>undo · duplicate</dd>
+		<dt>Drop or paste files</dt><dd>saved to <code>board/</code></dd>
+	</dl>
+</div>
+
+<nav id="tools" class="chip">
+	<button data-tool="select" data-tip="Select · V"><svg viewBox="0 0 24 24"><path d="M6 4l12 7.5-5.2 1.6L10.4 19z"/></svg></button>
+	<button data-tool="note" data-tip="Note · N"><svg viewBox="0 0 24 24"><path d="M5 5h14v9l-5 5H5zM14 19v-5h5"/></svg></button>
+	<button data-tool="scene" data-tip="Scene · S"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM10.5 9.6v4.8l4-2.4z"/></svg></button>
+	<button data-tool="frame" data-tip="Frame · F"><svg viewBox="0 0 24 24"><path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/></svg></button>
+	<button data-tool="link" data-tip="Arrow · L"><svg viewBox="0 0 24 24"><path d="M5 19L18.5 5.5M10 5h9v9"/></svg></button>
+	<span class="sep"></span>
+	<button id="open-drawer" data-tip="Assets · A"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3 5 5M15.5 9.2v.1"/></svg></button>
+</nav>
+
+<aside id="drawer" class="side" hidden>
+	<div class="side-head">
+		<div class="tabs"><button data-tab="assets" class="on">Assets</button><button data-tab="scenes">Scenes</button></div>
+		<button class="x" data-close title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+	</div>
+	<input id="find" type="search" placeholder="Filter" spellcheck="false">
+	<div id="drawer-list" class="scroll"></div>
+</aside>
+
+<aside id="panel" class="side" hidden></aside>
+
+<div id="toasts"></div>
+<script type="module" src="/web/app.js"></script>
+</body>
+</html>

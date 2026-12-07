@@ -25,6 +25,7 @@ build/effects still projects/demo 2.5 7.6   # PNGs → .effects/stills/ (--relea
 build/effects mix projects/demo             # the sounds alone → .effects/demo.wav
 build/effects bench projects/demo           # ms per frame, one thread
 build/effects beats song.wav                # hits, tempo and drops, to cut to
+board/run                                   # the board: http://localhost:4400
 ```
 
 Projects here: `demo` (a product spot), `showreel` (a tour of the features,
@@ -105,6 +106,10 @@ to a preview of itself. `build/effects render projects/fable` takes about
 - `host/` — shared by CLI and editor: compiles a project into a shared
   library, loads it, applies `timing.json`.
 - `cli/`, `editor/` — the two programs.
+- `board/` — the board: an infinite canvas per project, in the browser, for
+  working a film out before and while it is written (see below). Node, no
+  framework; `shim/sk.js` is `sk.h` on CanvasKit, which its scenes draw
+  through.
 - The website and documentation are in their own repository,
   [effects-website](https://github.com/fipso/effects-website). Its demos
   are scenes compiled with `fx` to WebAssembly (`-target:js_wasm32`) and
@@ -246,6 +251,61 @@ The audio lane shows the mix, which is what plays.
 Saving any `.odin` file (or `timeline.json`) in the project recompiles it
 (`-o:none`, ~0.4 s) and swaps the code in under the playhead. Build errors
 are shown over the preview.
+
+## Board
+
+```bash
+board/run                     # every project under projects/, at http://localhost:4400
+board/run projects/fable      # or one project
+```
+
+A canvas without edges for each project, kept in its `board.json`: notes,
+scene cards, the project's pictures, videos, sounds and fonts, frames around
+groups of them and arrows between them. Files dropped or pasted onto it are
+saved to the project's `board/`.
+
+A scene card is one of three things. An idea: a title and a sentence. A
+sketch: one Odin file with a `proc(s: fx.Shot)`, compiled to WebAssembly
+(about half a second) and played in the card, again on every change to its
+code. Or a scene of the project, played as the project's code draws it and
+built again when its files change; its code panel shows the procedure that
+draws it, out of the project's own file, and typing there writes to that
+file. The Scenes tab of the drawer lays all of a project's scenes out as one
+row, in the order they play. A sketch whose `package` line names the
+project's package is compiled together with the project's files: their
+helpers, colors and fonts are in scope, and the film's `master` and `overlay`
+are drawn over it. Any other package name compiles it alone.
+
+Cards play while the pointer is over them; where the scrubber is left is the
+picture a card shows at rest. `E` opens a scene's code, `A` the project's
+assets and scenes, `?` lists the rest. Scenes are drawn in a worker, at the
+size their cards are shown, so a heavy frame or a shader being compiled
+never stalls the canvas. Footage does not play in it (the browser build of
+`fx` has no ffmpeg); everything drawn does.
+
+A card set playing with its button or the space bar is heard as well: the
+film's sounds, mixed by `build/effects mix` as a render mixes them, from
+where its scene sits on the timeline, with the picture following the sound's
+clock. That holds for the project's scenes and for sketches compiled into
+the project; a sketch compiled alone has no film around it and is silent,
+and so are cards that only play under the pointer. The mix is made again
+when the project's code or sounds change, `M` switches it off, and without
+the CLI built (`./build.sh shim cli`) the board is silent.
+
+Claude works on the same board through MCP: `.mcp.json` registers
+`board/mcp.mjs` with Claude Code, which starts the board when it is not
+running. Other clients can use `http://localhost:4400/mcp`. The tools:
+`projects`, `read` (the cards, what you have selected and what you are
+looking at), `add`, `update`, `remove`, `show` (moves your view to cards),
+`render` (frames of a scene as a picture, so the model sees what it wrote)
+and `assets`.
+
+The server listens on this machine only and turns away pages from other
+origins. `--host 0.0.0.0` (or one address) opens it to the network, for a
+board on another machine: whoever can reach it can change the boards and
+have code compiled, so only on a network you trust. `--port` or
+`BOARD_PORT` moves it; `BOARD_NO_OPEN=1` keeps `show` from opening a
+browser.
 
 ## Numbers (this laptop, 16 threads, 1080p)
 

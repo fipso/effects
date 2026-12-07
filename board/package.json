@@ -1,0 +1,11 @@
+{
+  "name": "effects-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "canvaskit-wasm": "^0.40.0"
+  }
+}

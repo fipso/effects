@@ -1,0 +1,288 @@
+{
+	"version": 1,
+	"items": [
+		{
+			"type": "note",
+			"text": "# Fable 5.2\nA one-minute self-portrait. No footage, no images, no samples: every pixel and every sound is computed from **t**.\n\n- 32 bars at 128 bpm, the score is code too\n- the pictures read the same note lists, so they hit what the music hits",
+			"color": "clay",
+			"x": 0,
+			"y": 0,
+			"w": 380,
+			"id": "concept",
+			"z": 1
+		},
+		{
+			"type": "scene",
+			"title": "The film",
+			"scene": "*",
+			"x": 444,
+			"y": 0,
+			"w": 560,
+			"id": "film",
+			"z": 2,
+			"at": 52.988
+		},
+		{
+			"type": "scene",
+			"text": "A cursor in the dark. Someone types; the question arrives a letter at a time.",
+			"scene": "prompt",
+			"x": 0,
+			"y": 440,
+			"w": 400,
+			"id": "prompt",
+			"z": 3,
+			"at": 4.388
+		},
+		{
+			"type": "scene",
+			"text": "Every word looks at every other: arcs between tokens, heavier where it matters.",
+			"scene": "attention",
+			"x": 464,
+			"y": 440,
+			"w": 400,
+			"id": "attention",
+			"z": 4
+		},
+		{
+			"type": "link",
+			"from": "prompt",
+			"to": "attention",
+			"id": "052c79f4"
+		},
+		{
+			"type": "scene",
+			"text": "Inside. A cloud of points with depth of field, meaning as distance.",
+			"scene": "latent",
+			"x": 928,
+			"y": 440,
+			"w": 400,
+			"id": "latent",
+			"z": 5
+		},
+		{
+			"type": "link",
+			"from": "attention",
+			"to": "latent",
+			"id": "34b3fe73"
+		},
+		{
+			"type": "scene",
+			"text": "A thought branching and pruning itself, the build before the drop.",
+			"scene": "reasoning",
+			"x": 1392,
+			"y": 440,
+			"w": 400,
+			"id": "reasoning",
+			"z": 6
+		},
+		{
+			"type": "link",
+			"from": "latent",
+			"to": "reasoning",
+			"id": "3adf0fa8"
+		},
+		{
+			"type": "scene",
+			"text": "The drop. The name over a raymarched orb.",
+			"scene": "title",
+			"x": 1856,
+			"y": 440,
+			"w": 400,
+			"id": "title",
+			"z": 7
+		},
+		{
+			"type": "link",
+			"from": "reasoning",
+			"to": "title",
+			"id": "7401b0c5"
+		},
+		{
+			"type": "scene",
+			"text": "Then I make things: code.",
+			"scene": "code",
+			"x": 2320,
+			"y": 440,
+			"w": 400,
+			"id": "code",
+			"z": 8
+		},
+		{
+			"type": "link",
+			"from": "title",
+			"to": "code",
+			"id": "7a66ee3c"
+		},
+		{
+			"type": "scene",
+			"text": "A proof.",
+			"scene": "proof",
+			"x": 2784,
+			"y": 440,
+			"w": 400,
+			"id": "proof",
+			"z": 9
+		},
+		{
+			"type": "link",
+			"from": "code",
+			"to": "proof",
+			"id": "06569ea9"
+		},
+		{
+			"type": "scene",
+			"text": "A poem, set in the serif.",
+			"scene": "poem",
+			"x": 3248,
+			"y": 440,
+			"w": 400,
+			"id": "poem",
+			"z": 10
+		},
+		{
+			"type": "link",
+			"from": "proof",
+			"to": "poem",
+			"id": "670dcbc0"
+		},
+		{
+			"type": "scene",
+			"text": "Sound: the score that is playing, drawn from its own notes.",
+			"x": 3712,
+			"y": 440,
+			"w": 400,
+			"id": "sound",
+			"z": 20,
+			"scene": "sound"
+		},
+		{
+			"type": "link",
+			"from": "poem",
+			"to": "sound",
+			"id": "167bcfdc"
+		},
+		{
+			"type": "scene",
+			"text": "This film, inside its own editor.",
+			"scene": "this",
+			"x": 4176,
+			"y": 440,
+			"w": 400,
+			"id": "this",
+			"z": 12
+		},
+		{
+			"type": "link",
+			"from": "sound",
+			"to": "this",
+			"id": "0e835cb0"
+		},
+		{
+			"type": "scene",
+			"text": "The source of the scene, loaded into the scene: every frame is f(t).",
+			"x": 4640,
+			"y": 440,
+			"w": 400,
+			"id": "function",
+			"z": 13,
+			"scene": "function"
+		},
+		{
+			"type": "link",
+			"from": "this",
+			"to": "function",
+			"id": "92f5da2b"
+		},
+		{
+			"type": "scene",
+			"text": "Everything folds back into the cursor.",
+			"scene": "outro",
+			"x": 5104,
+			"y": 440,
+			"w": 400,
+			"id": "outro",
+			"z": 14
+		},
+		{
+			"type": "link",
+			"from": "function",
+			"to": "outro",
+			"id": "dbedcdbb"
+		},
+		{
+			"type": "frame",
+			"title": "Fable 5.2 · the film as it stands",
+			"x": -48,
+			"y": -64,
+			"w": 5600,
+			"h": 840,
+			"id": "64b5f337"
+		},
+		{
+			"id": "b4334dac",
+			"type": "frame",
+			"title": "Sketches",
+			"x": -48,
+			"y": 872,
+			"w": 1772,
+			"h": 440
+		},
+		{
+			"type": "note",
+			"text": "## The board\nScene cards play when the pointer is over them. **E** opens a sketch's code, and it is compiled as you type.\n\nAsk Claude for an idea and it lands here.",
+			"color": "gold",
+			"w": 300,
+			"id": "how",
+			"x": -8,
+			"y": 928,
+			"z": 15
+		},
+		{
+			"type": "scene",
+			"title": "Title, with rings",
+			"text": "An alternative for the drop: rings that open on the kick instead of the orb.",
+			"code": "package fable\n\nimport fx \"effects:fx\"\n\n// Instead of the orb behind the title: rings that open on every kick.\n// \"package fable\" puts the film's own helpers in scope (kick, serif, MID,\n// its colors) and draws its lens and grain over this.\nrings :: proc(s: fx.Shot) {\n\tk := kick(s.t)\n\tfor i in 0 ..< 7 {\n\t\tf := f32(i) / 6\n\t\tr := 150 + 560 * f + 46 * k * (1 - f)\n\t\tfx.ring(MID, r, fx.alpha(fx.mix(CLAY, VIOLET, f), 0.8 - 0.62 * f), 2 + 7 * k * (1 - f))\n\t}\n\trise := 40 * (1 - fx.ep(s.lt, 0, 0.9))\n\tfx.label(\"Fable\", MID + {0, rise}, serif(280), fx.alpha(BONE, fx.ep(s.lt, 0, 0.6)), {0.5, 0.5})\n}\n",
+			"dur": 3.75,
+			"start": 31.875,
+			"id": "rings",
+			"x": 356,
+			"y": 928,
+			"w": 400,
+			"z": 16
+		},
+		{
+			"type": "scene",
+			"title": "f(t)",
+			"code": "package sketch\n\nimport \"core:math\"\nimport fx \"effects:fx\"\n\n// A sketch on its own: nothing but fx.\ndots :: proc(s: fx.Shot) {\n\tfx.backdrop(.Night)\n\tfor i in 0 ..< 48 {\n\t\ta := f32(i) / 48 * math.TAU + s.lt * 0.5\n\t\tr := 300 + 60 * math.sin(s.lt * 4 + f32(i) * 0.6)\n\t\tp := fx.Vec2{960 + r * math.cos(a), 540 + r * math.sin(a)}\n\t\tfx.circle(p, 5 + 4 * math.sin(a * 3 + s.lt * 3), fx.alpha(fx.theme.na, fx.fade(s)))\n\t}\n\tfx.caption(\"f(t)\", {960, 540}, 150, fx.theme.nt, {0.5, 0.5})\n}\n",
+			"dur": 4,
+			"id": "dots",
+			"x": 820,
+			"y": 928,
+			"w": 400,
+			"z": 17
+		},
+		{
+			"type": "scene",
+			"title": "A second voice",
+			"text": "An idea without a picture yet: the reader answers, and the film cuts between the two cursors.",
+			"id": "idea",
+			"x": 1284,
+			"y": 928,
+			"w": 400,
+			"z": 18,
+			"code": "package sketch\n\nimport fx \"effects:fx\"\n\nscene :: proc(s: fx.Shot) {\n\tfx.backdrop(.Night)\n\tif fx.group({o = fx.fade(s), y = 24 * (1 - fx.ep(s.lt, 0, 0.6))}) {\n\t\tfx.caption(\"A baller voice\", {160, 440}, 112, fx.theme.nt)\n\t}\n}\n",
+			"dur": 3
+		},
+		{
+			"type": "scene",
+			"title": "",
+			"x": 2557,
+			"y": 1226,
+			"w": 400,
+			"id": "5f5b9e7c",
+			"z": 19,
+			"code": "package sketch\n\nimport fx \"effects:fx\"\n\nscene :: proc(s: fx.Shot) {\n\tfx.backdrop(.Night)\n\tif fx.group({o = fx.fade(s), y = 24 * (1 - fx.ep(s.lt, 0, 0.6))}) {\n\t\tfx.caption(\"A scene.\", {160, 440}, 112, fx.theme.nt)\n\t}\n}\n",
+			"dur": 3
+		}
+	]
+}
