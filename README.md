@@ -278,12 +278,17 @@ are shown over the preview.
 
 ## Encoding
 
-`render --encoder auto` (the default) uses NVENC when a test encode works,
-else x264. Both use quality 18 (x264 CRF, NVENC constant QP: the same
-quality within ~1 dB, the NVENC files ~15% bigger); NVENC's VBR mode is not
-used because it caps the bitrate and smears grain. A chunk whose NVENC
-encoder fails mid-stream is drawn again and encoded with x264, so the render
-finishes. NVENC renders use at most 12 workers.
+Frames are always drawn on the CPU; only encoding can move to the GPU.
+`render --encoder auto` (the default) uses NVENC (NVIDIA) when a test encode
+works, else VAAPI (AMD, Intel), else x264. All use quality 18 (x264 CRF,
+NVENC and VAAPI constant QP); their VBR modes are not used because they cap
+the bitrate and smear grain. NVENC comes within ~1 dB of x264, its files
+~15% bigger. VAAPI on the RX 7900 XTX is ~1 dB sharper than x264 on footage,
+its files ~30% bigger (`--crf 20` matches x264 at 18); it encodes 1080p ~9×
+faster than x264 and leaves the cores to drawing. `--preset` (NVENC: p1–p7)
+and `--tune` don't apply to VAAPI. A chunk whose GPU encoder fails
+mid-stream is drawn again and encoded with x264, so the render finishes.
+NVENC renders use at most 12 workers.
 
 ## Not yet
 

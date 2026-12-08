@@ -2,7 +2,7 @@
 //
 //   effects render <project> [--out f.mp4] [--from s] [--to s] [--fps n]
 //                            [--workers n] [--scale k] [--crf n] [--preset p] [--tune t]
-//                            [--encoder auto|x264|nvenc]
+//                            [--encoder auto|x264|nvenc|vaapi]
 //   effects still  <project> <t>... [--out dir] [--scale k] [--release 1]
 //   effects mix    <project> [--out f.wav] [--from s] [--to s]
 //   effects bench  <project> [--frames n]
@@ -11,9 +11,10 @@
 //
 // The project is compiled to a shared library and each worker thread draws
 // its own contiguous chunk of frames on a CPU raster surface, piping raw BGRA
-// into its own ffmpeg (x264, or NVENC on an NVIDIA GPU: auto picks NVENC when
-// a test encode works); the segments are concatenated without re-encoding and
-// muxed with the video's sounds, mixed. `beats` prints the hits and drops
+// into its own ffmpeg (x264, or the GPU's encoder: auto picks NVENC on NVIDIA,
+// else VAAPI on AMD and Intel, whichever passes a test encode first, else
+// x264); the segments are concatenated without re-encoding and muxed with the
+// video's sounds, mixed. `beats` prints the hits and drops
 // found in an audio file, to cut to.
 package main
 
@@ -32,7 +33,7 @@ import "effects:host"
 import sk "effects:sk"
 
 USAGE :: `usage:
-  effects render <project> [--out f.mp4] [--from s] [--to s] [--fps n] [--workers n] [--scale k] [--crf n] [--preset p] [--tune t] [--encoder auto|x264|nvenc]
+  effects render <project> [--out f.mp4] [--from s] [--to s] [--fps n] [--workers n] [--scale k] [--crf n] [--preset p] [--tune t] [--encoder auto|x264|nvenc|vaapi]
   effects still  <project> <t>... [--out dir] [--scale k] [--release 1]
   effects mix    <project> [--out f.wav] [--from s] [--to s]
   effects bench  <project> [--frames n]
@@ -137,7 +138,7 @@ parse_args :: proc(args: []string) -> (o: Opts, ok: bool) {
 			o.tune = v
 		case "--encoder":
 			switch v {
-			case "auto", "x264", "nvenc":
+			case "auto", "x264", "nvenc", "vaapi":
 				o.encoder = v
 			case:
 				fmt.eprintln("unknown encoder", v)
@@ -191,7 +192,21 @@ nvenc_works :: proc() -> bool {
 		"ffmpeg", "-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=s=256x256",
 		"-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-",
 	}
-	state, _, _, err := fx.exec(cmd[:], context.temp_allocator)
+	return ffmpeg_ok(cmd[:])
+}
+
+// The same for VAAPI (AMD through Mesa, Intel): libva's default device.
+vaapi_works :: proc() -> bool {
+	cmd := [?]string {
+		"ffmpeg", "-hide_banner", "-v", "error", "-init_hw_device", "vaapi=va", "-filter_hw_device", "va",
+		"-f", "lavfi", "-i", "color=s=256x256", "-frames:v", "1", "-vf", "format=nv12,hwupload",
+		"-c:v", "h264_vaapi", "-f", "null", "-",
+	}
+	return ffmpeg_ok(cmd[:])
+}
+
+ffmpeg_ok :: proc(cmd: []string) -> bool {
+	state, _, _, err := fx.exec(cmd, context.temp_allocator)
 	return err == nil && state.success && state.exit_code == 0
 }
 
@@ -235,7 +250,7 @@ Chunk :: struct {
 	crf:      int,
 	preset:   string,
 	tune:     string,
-	encoder:  string, // x264 or nvenc
+	encoder:  string, // x264, nvenc or vaapi
 	threads:  int, // x264 threads
 	done:     ^int,
 	ok:       bool,
@@ -247,25 +262,37 @@ render_chunk :: proc(ch: ^Chunk) {
 	cv := sk.surface_canvas(s)
 	// every worker runs its own encoder, so x264 workers share the cores
 	// instead of each starting a thread per core (and the memory that goes
-	// with it); NVENC sessions share the GPU's encoder. Both get BT.709 YUV
-	// converted here: NVENC's own RGB conversion tags the stream BT.601.
-	codec: string
-	if ch.encoder == "nvenc" {
+	// with it); NVENC and VAAPI sessions share the GPU's encoder. All get
+	// BT.709 YUV converted here: NVENC's own RGB conversion tags the stream
+	// BT.601.
+	device, codec: string
+	switch ch.encoder {
+	case "nvenc":
 		// x264 preset names mean nothing to NVENC (p1 fastest .. p7 best).
 		// Constant QP at the CRF's number matches x264's quality; NVENC's
 		// quality-targeted VBR caps the bitrate and smears grain and footage.
 		preset := len(ch.preset) == 2 && ch.preset[0] == 'p' ? ch.preset : "p5"
-		codec = fmt.tprintf("-c:v h264_nvenc -preset %s -tune hq -rc constqp -qp %d -bf 3", preset, ch.crf)
-	} else {
-		codec = fmt.tprintf("-c:v libx264 -threads %d -preset %s -crf %d", ch.threads, ch.preset, ch.crf)
+		codec = fmt.tprintf("-c:v h264_nvenc -preset %s -tune hq -rc constqp -qp %d -bf 3 -pix_fmt yuv420p", preset, ch.crf)
+	case "vaapi":
+		// Converted on the CPU with the matrix named (it isn't negotiated
+		// across hwupload), then uploaded. Constant QP, as with NVENC;
+		// --preset and --tune don't apply.
+		device = "-init_hw_device vaapi=va -filter_hw_device va "
+		codec = fmt.tprintf(
+			"-vf scale=out_color_matrix=bt709:out_range=tv,format=nv12,hwupload -c:v h264_vaapi -rc_mode CQP -qp %d",
+			ch.crf,
+		)
+	case:
+		codec = fmt.tprintf("-c:v libx264 -threads %d -preset %s -crf %d -pix_fmt yuv420p", ch.threads, ch.preset, ch.crf)
 		if ch.tune != "" do codec = fmt.tprintf("%s -tune %s", codec, ch.tune)
 	}
 	// Primaries and transfer go on the input: since ffmpeg 7 encoders take
 	// them from the frames and ignore output options (only the matrix,
 	// -colorspace, is negotiated through the conversion).
 	cmd := fmt.ctprintf(
-		"ffmpeg -y -hide_banner -loglevel error -f rawvideo -pix_fmt bgra -s %dx%d -r %d " +
-		"-color_primaries bt709 -color_trc bt709 -i - %s -pix_fmt yuv420p -colorspace bt709 '%s'",
+		"ffmpeg -y -hide_banner -loglevel error %s-f rawvideo -pix_fmt bgra -s %dx%d -r %d " +
+		"-color_primaries bt709 -color_trc bt709 -i - %s -colorspace bt709 '%s'",
+		device,
 		ch.w,
 		ch.h,
 		ch.fps,
@@ -305,11 +332,12 @@ render :: proc(p: ^host.Project, o: Opts) {
 
 	workers := min(o.workers, total)
 	encoder := o.encoder
-	if encoder == "auto" do encoder = nvenc_works() ? "nvenc" : "x264"
+	if encoder == "auto" do encoder = nvenc_works() ? "nvenc" : vaapi_works() ? "vaapi" : "x264"
 	// NVENC sessions share the GPU's encoder, and more of them make the
 	// failures below more likely (22 failed most 70 s renders on the render
 	// box, 12 some); 12 render as fast.
 	if encoder == "nvenc" do workers = min(workers, NVENC_WORKERS)
+	if encoder != "x264" && o.tune != "" do fmt.eprintfln("--tune is for x264 only, ignored by %s (a lower --crf keeps more grain)", encoder)
 	// A dying encoder fails its chunk instead of killing the render: with a
 	// handler (unlike SIG_IGN, not inherited by the ffmpegs started), writes
 	// to its pipe return EPIPE.
@@ -345,12 +373,12 @@ render :: proc(p: ^host.Project, o: Opts) {
 	started := chunks[:len(threads)]
 	// The render box's NVENC (Debian's ffmpeg 7.1, driver 595.112) now and
 	// then crashes mid-stream (a segfault copying a frame) or rejects a frame
-	// (EINVAL) on long, grainy renders. Those chunks are drawn again and
-	// encoded with x264.
+	// (EINVAL) on long, grainy renders. Those chunks, and any VAAPI fails,
+	// are drawn again and encoded with x264 (mixed segments concatenate fine).
 	failed: [dynamic]^Chunk
-	for &ch in started do if !ch.ok && ch.encoder == "nvenc" do append(&failed, &ch)
+	for &ch in started do if !ch.ok && ch.encoder != "x264" do append(&failed, &ch)
 	if len(failed) > 0 {
-		fmt.eprintfln("\nNVENC failed on %d of %d chunks: encoding them again with x264", len(failed), len(started))
+		fmt.eprintfln("\n%s failed on %d of %d chunks: encoding them again with x264", encoder, len(failed), len(started))
 		retry: [dynamic]^thread.Thread
 		for ch in failed {
 			ch.encoder = "x264"
